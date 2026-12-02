@@ -1,0 +1,7 @@
+# amyx DSP plugin cost profile (AMYboard, ESP32-S3) (docs/plan.md 4g): 48000 Hz, block 32 x 4 DMA, budget 160000 cycles/block (240 MHz)
+# measured 2026-12-02 by amyx-dsp profile (1 plugins this run), fw amyx v5.4.1 (Dec  2 2026 17:43:55), part ota_0
+# note: measured with fp=contract (table) and the LXR tables (bazz_tables.c, 75 KB) left in flash .rodata. amyx 5117b483's
+#   firmware hook maps every plugin object noflash, which puts them in DRAM: internal heap 131 -> 92 KiB, the 64 KB fast_mem arena
+#   no longer allocates and bazz_voice can't load (needs fast_mem 456 B). fp=fast: typical mean 25027 (-7 %), stress mean -8 %.
+# <plugin> mean=<cyc> p99=<cyc> sp99=<cyc> max=<cyc> core=<0|1> wdelay=<1|2> [heavy] [spike=<cyc> spike]   (cycles per block; mean/p99: the typical phase -> placement: p99 <= 50 % inline (split v6 plugins: p99 and sp99 <= 70 % inline), <= 70 % worker wdelay=1, else wdelay=2; sp99: the stress phase p99 -> admission; heavy: sp99 > 90 % or misses at wdelay=2; spike: max > 100 % of the block; split (API v6, profiled inline with split): p99/sp99 = the core-1 critical path, c0=<p99> c0_sp99=<p99> the measured core-0 share -> admission (core 1: sp99, core 0: c0_sp99); part=<slowest part of any block> mix=<num_parts+mix>, typical and _sp99: informational)
+bazz_voice       mean=26870 p99=40960 sp99=49152 max=60500 core=1 wdelay=1
