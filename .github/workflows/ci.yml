@@ -34,7 +34,7 @@ jobs:
         run: build/amyx/dsp-host/amyx-dsp check bazz_voice --calib amyx/host/dsp-host/calib/esp32s3_32x4.txt
       - name: 44.1 vs 48 kHz (report)
         run: python3 tools/rate_check.py build
-      - name: lv2lint (report; known warnings: foaf:mbox, CV port defaults, doap:license for non-MIT plugins)
+      - name: "lv2lint (report; known warnings: foaf:mbox, CV port defaults, doap:license for non-MIT plugins)"
         run: LV2_PATH=$PWD/build/lv2 lv2lint https://github.com/hjanetzek/amyx-bazzline/dsp/bazz_voice || true
 
   firmware:
