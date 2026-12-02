@@ -1,0 +1,120 @@
+# amyx-bazzline
+
+One bass voice of [LXRXXL BAZZLINE](https://github.com/sunskiefer/LXRXXL-BAZZLINE) (eight
+DB-01-style voices for the Akai MPC/Force) as an out-of-tree [amyx](https://github.com/hjanetzek/amyx)
+DSP plugin, `bazz_voice`. The same source runs in the amyx firmware on the AMYboard (ESP32-S3), in
+the Linux harness `amyx-dsp`, and as an LV2 plugin.
+
+**Licence:** non-commercial. The voice is BAZZLINE's code (a derivative of the LXR02 Open-Source
+software), so the plugin as a whole is governed by the LXR02 Open-Source licence: it may not be sold
+or used commercially, and binaries built from modified sources must come with the complete source.
+Our adapter code is MIT. Details, and which file is which: [LICENSE](LICENSE).
+
+## Layout
+
+```
+amyx/                  git submodule: https://github.com/hjanetzek/amyx (pinned)
+plugins/               AMYX_EXTRA_PLUGIN_DIRS
+  plugins.list         bazz_voice
+  plugins.cmake        LV2 URI base https://github.com/hjanetzek/amyx-bazzline/dsp/, name prefix "BAZZ"
+  bazz_voice/
+    bazz_voice.c       the amyx adapter (MIT): descriptor, params, notes, presets
+    bazz_dsp.c/.h      the port of BAZZLINE's src/voice.c (LXR02 Open)
+    bazz_map.h         params <-> BAZZLINE's 0..1 knobs, factory sounds (LXR02 Open)
+    bazz_tables.c/.h   compiles the vendored LXR wavetable.c, symbols renamed (LXR02 Open)
+    bazz_fastmath.h    libm-free exp2/exp/sin/tan (MIT)
+third_party/bazzline/  vendored BAZZLINE files, unmodified (+2 marked shims): see its README.md
+tools/bazz_ref.c       reference renderer: BAZZLINE's original voice.c from the same scripts
+tools/make_scripts.py  writes test/scripts/*.txt (the factory sounds playing the demo patterns)
+tools/rate_check.py    44.1 vs 48 kHz comparison and the filter's tuning near Nyquist
+tools/vendor_bazzline.sh   re-copy / diff the vendored files from a BAZZLINE checkout
+test/validate.sh       reference validation (ctest bazz_validate)
+test/lv2_bitexact.sh   LV2 bundle vs amyx-dsp, bit-exact (ctest bazz_lv2_bitexact)
+scripts/build_firmware.sh, scripts/esp_lint.sh   the board firmware / esp-lint in espressif/idf:v5.4.1
+```
+
+## Build and test
+
+```
+git submodule update --init
+amyx/dsp/mi/fetch.sh               # optional: only amyx's own lv2_bitexact test needs macro_osc/modal_res
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+ctest --test-dir build             # amyx's tests over bazz_voice, the reference validation, LV2 bit-exactness
+build/amyx/dsp-host/amyx-dsp check bazz_voice --calib amyx/host/dsp-host/calib/esp32s3_32x4.txt
+build/amyx/dsp-host/amyx-dsp offline -i in.wav -o out.wav -p bazz_voice:acid --script test/scripts/acid.txt
+python3 tools/rate_check.py build  # needs numpy
+ls build/lv2/bazz_voice.lv2        # LV2_PATH=$PWD/build/lv2 jalv https://github.com/hjanetzek/amyx-bazzline/dsp/bazz_voice
+scripts/build_firmware.sh          # build/fw/amyx.bin with bazz_voice in the slot registry (docker)
+scripts/esp_lint.sh
+```
+
+The top-level CMake adds `amyx/host` with `AMYX_EXTRA_PLUGIN_DIRS=plugins`; `-DAMYX_LV2_ONLY=ON`
+builds only the LV2 bundles. Without this CMake: `cmake -S amyx/host -B build
+-DAMYX_EXTRA_PLUGIN_DIRS=$PWD/plugins "-DAMYX_DSP_LV2_PLUGINS=biquad_eq;am_reverb;bazz_voice"`
+(amyx's default LV2 list needs the MI sources), and in an ESP-IDF 5.4 shell
+`cd amyx/firmware && idf.py -B build-x -DAMYX_EXTRA_PLUGIN_DIRS=$PWD/../../plugins build`.
+
+## bazz_voice
+
+Category osc: notes in, stereo out added to DAC L/R (`route` = DAC) or written to USB IN 1/2.
+Signal path (BAZZLINE `voice.c`): OSC (VCO square/saw/triangle, FM, or a sine-tri-saw-square morph)
++ SUB (-1 oct square) + NOISE -> SWARM (BBD detune or 3-voice unison) -> DRIVE pre -> FILTER
+(Polivoks 12 dB SVF or diode ladder, LP/BP, 2x oversampled) -> DRIVE post -> TONE -> VCA -> level,
+pan; amp, filter and pitch envelopes, accent with the 303-style sweep, slide, and a modulator (tri,
+saw, square, S&H, noise; free or tempo-synced) to pitch, cutoff, drive or wave/FM.
+
+- **Notes** as BAZZLINE's MIDI input (`ui.c` `ui_midiNote`): a note over a held key slides
+  (legato: no new envelopes, the pitch glides at `slide_time`; held keys are counted and the gate
+  closes when none is left); velocity > 100 is an accent; the velocity also scales the VCA.
+  `pitch_bend` shifts the oscillator, `tempo` clocks the synced modulator (default 120 BPM).
+- **Presets:** `init` and BAZZLINE's eight factory sounds: acid, db01, reese, sub, fm_growl, 808,
+  pluck, wave.
+- **No** CV (`AMYX_DSP_FLAG_NO_CV_IN`), no latency, no allocation: `mem` holds the parameter
+  values and the BBD line (4 KiB at 44.1/48 kHz; PSRAM on the board), `fast_mem` the voice
+  (464 B). `is_silent` once the voice sleeps (~93 ms after its VCA reached zero, as BAZZLINE).
+
+Parameters (display order; BAZZLINE's 37 sound knobs in natural units, LOG ones keep BAZZLINE's knob
+taper exactly; LFO RATE is split into `lfo_rate` for Free and `lfo_div` for Tempo):
+
+| group | params |
+|---|---|
+| Osc | `osc_mode` VCO/FM/Wave, `wave` Square/Saw/Triangle, `wave_pos` %, `fm_ratio` 0.25..8 (14 steps) |
+| Osc Mix | `fm_lvl` %, `sub_lvl` %, `noise_lvl` % |
+| Swarm | `sw_mode` BBD/Unison, `detune` %, `sw_rate` 0.05..6 Hz, `sw_mix` % |
+| Filter | `fmodel` Polivoks/Diode, `fmode` BP/LP, `cutoff` 30..17644 Hz, `resonance` % |
+| Filter Env | `vcf_env` 0..6 oct, `vcf_atk` 0.5 ms..1 s, `vcf_dec` 10 ms..3 s, `keytrack` % |
+| Drive | `drive` %, `drive_pos` Pre/Post, `curve` Soft/Hard/Fold, `tone` 500..20000 Hz |
+| Amp | `vca_atk` 0.5 ms..1 s, `vca_env` 15 ms..4.95 s (bottom 2 % of the knob: Gate), `level` %, `pan` L100..R100 |
+| Accent | `acc_amt` %, `acc_sweep` %, `slide_time` 5 ms..0.6 s |
+| Pitch | `env_cv` % (pitch env depth, 0..48 st, square taper), `pitch_dec` 5 ms..1 s |
+| Mod | `mod_wave` Triangle/Saw/Square/S&H/Noise, `mod_dest` Pitch/Cutoff/Drive/Wave/FM, `lfo_lvl` %, `mod_sync` Free/Tempo |
+| Mod Rate | `lfo_rate` 0.05..38.8 Hz, `lfo_div` 4 bars..1/32 |
+| Out | `route` DAC/USB IN |
+
+What the port changed against `voice.c` (exhaustively listed at the top of `bazz_dsp.c`): the rate
+from `init` instead of a hard-coded 44100, no doubles (32-bit LFO/swarm phases, the FM phase maths
+in float/int32 with the same bits), coefficients computed on parameter change instead of per render
+call, libm-free control-rate and FOLD maths, the 8-frame control grid carried across blocks (block-size
+independent), flushed envelope tails, a 5 ms smoother on the cutoff, pitch bend.
+
+## Validation
+
+- **Reference renders** (`test/validate.sh`): BAZZLINE's unmodified `voice.c` (via `tools/bazz_ref`)
+  and `bazz_voice` in `amyx-dsp offline` play the same scripts (each factory sound on its demo
+  pattern, plus band pass/S&H, unison morph, fold/noise and FM/wave patches): all 12 are
+  **inaudible (null)** in `amyx-dsp diff` (residual -90 to -146 dBFS RMS).
+- `amyx-dsp check bazz_voice` passes; amyx's ctest suite covers it (block size, is_silent, 48 kHz,
+  lint); the LV2 bundle is bit-exact with `amyx-dsp` at 44.1/48 kHz for host periods 7..1024.
+- 44.1 vs 48 kHz (`tools/rate_check.py`): bands below 5 kHz within 2 dB (mean <= 0.3 dB), level within
+  0.15 dB; above 5 kHz the LXR wavetables' aliasing differs (bands 40-60 dB down). The filter's
+  resonance peak lands within 25-50 cents at both rates from 4 to 16 kHz (the measurement's grid is
+  25 cents; the Polivoks peak at 1 kHz is too broad, +5.5 dB, to place better than 150 cents).
+- esp-lint: no soft-double and no libm in `process()`'s call graph; `__divsf3` (the waveshapers'
+  and the Polivoks clip's divisions) remains. 12 KB code, 81 KB rodata (the tables, in flash).
+
+## The amyx submodule
+
+`amyx/` tracks https://github.com/hjanetzek/amyx (branch main) at the pinned commit, which has the
+out-of-tree plugin hook (`AMYX_EXTRA_PLUGIN_DIRS`, `dsp/extra_plugins.cmake`). To develop against a
+local amyx checkout instead: `git config submodule.amyx.url /path/to/amyx && git submodule sync`
+(or replace `amyx/` with a symlink-free worktree of it).

@@ -1,0 +1,5 @@
+# amyx out-of-tree plugin dir settings (amyx/dsp/extra_plugins.cmake)
+set(AMYX_LV2_URI_BASE "https://github.com/hjanetzek/amyx-bazzline/dsp/")
+set(AMYX_LV2_HOMEPAGE "https://github.com/hjanetzek/amyx-bazzline")
+set(AMYX_LV2_MAINTAINER "amyx-bazzline")
+set(AMYX_LV2_NAME_PREFIX "BAZZ")

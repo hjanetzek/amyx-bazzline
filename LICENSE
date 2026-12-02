@@ -1,0 +1,86 @@
+amyx-bazzline -- licensing
+==========================
+
+This repository combines code under two licences. The plugin built from it (bazz_voice: the .so,
+the LV2 bundle, a firmware image that contains it) is a derivative of LXRXXL BAZZLINE and of the
+LXR02 Open-Source software, and AS A WHOLE IS GOVERNED BY THE LXR02 OPEN-SOURCE LICENCE below:
+it may not be sold or used in a commercial product or activity, and every redistribution of a
+binary built from modified sources must come with the complete source (this repository, including
+the amyx submodule at its pinned commit).
+
+1. LXR02 Open-Source licence (text below; also third_party/bazzline/LICENSE):
+   - third_party/bazzline/            (vendored LXRXXL BAZZLINE and LXR files, see its README.md)
+   - plugins/bazz_voice/bazz_dsp.c, bazz_dsp.h   (the port of BAZZLINE's src/voice.c)
+   - plugins/bazz_voice/bazz_map.h    (BAZZLINE's parameter curves, defaults and factory sounds)
+   - plugins/bazz_voice/bazz_tables.c, bazz_tables.h   (compile the LXR wavetables)
+   - tools/bazz_ref.c                 (links BAZZLINE's voice.c and factory.c)
+   - tools/make_scripts.py, test/scripts/*.txt   (BAZZLINE's demo patterns)
+
+2. MIT licence (text below): everything else written for amyx-bazzline, in particular
+   - plugins/bazz_voice/bazz_voice.c  (the amyx adapter: descriptor, parameters, notes, presets)
+   - plugins/bazz_voice/bazz_fastmath.h
+   - plugins/plugins.cmake, plugins.list, CMakeLists.txt, scripts/, tools/rate_check.py,
+     tools/vendor_bazzline.sh, test/*.sh, .github/
+   amyx itself (the submodule) is MIT, see amyx/LICENSE.
+
+-------------------------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 the amyx-bazzline authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+-------------------------------------------------------------------------------------------------
+LXR02 Open-Source licence (from LXRXXL BAZZLINE's LICENSE, verbatim)
+
+LXRXXL -- Copyright 2026 L'Cronx
+
+LXRXXL is a derivative work of the LXR02 Open-Source software and is distributed under its license, reproduced
+below: it may not be sold or used commercially, and every binary comes with its complete source. The parts under
+third_party/ keep their own licenses (third_party/mpc-vst-plugins: MIT; art/fonts: SIL OFL 1.1).
+
+ *  Created on: 17.05.2026
+ * ------------------------------------------------------------------------------------------------------------------------
+ *  Copyright 2026 Brendan Clarke
+ *  brendanpaulclarke@gmail.com
+ *  https://www.brendanclarke.com
+ * ------------------------------------------------------------------------------------------------------------------------
+ *  This file is part of the LXR02 Open-Source software.
+ * ------------------------------------------------------------------------------------------------------------------------
+ *  Redistribution and use of the LXR02 Open-Source, hardware driver code, or any derivative works are permitted
+ *  provided that the following conditions are met:
+ *
+ *       - The code may not be sold, nor may it be used in a commercial product or activity.
+ *
+ *       - Redistributions that are modified from the original source must include the complete
+ *         source code, including the source code for all components used by a binary built
+ *         from the modified sources. However, as a special exception, the source code distributed
+ *         need not include anything that is normally distributed (in either source or binary form)
+ *         with the major components (compiler, kernel, and so on) of the operating system on which
+ *         the executable runs, unless that component itself accompanies the executable.
+ *
+ *       - Redistributions must reproduce the above copyright notice, this list of conditions and the
+ *         following disclaimer in the documentation and/or other materials provided with the distribution.
+ * ------------------------------------------------------------------------------------------------------------------------
+ *   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ *   INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ *   DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ *   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ *   SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ *   WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+ *   USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * ------------------------------------------------------------------------------------------------------------------------
+ */

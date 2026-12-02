@@ -1,0 +1,4 @@
+[submodule "amyx"]
+	path = amyx
+	url = https://github.com/hjanetzek/amyx
+	branch = main
