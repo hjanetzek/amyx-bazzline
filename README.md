@@ -8,7 +8,8 @@ the Linux harness `amyx-dsp`, and as an LV2 plugin.
 **Licence:** non-commercial. The voice is BAZZLINE's code (a derivative of the LXR02 Open-Source
 software), so the plugin as a whole is governed by the LXR02 Open-Source licence: it may not be sold
 or used commercially, and binaries built from modified sources must come with the complete source.
-Our adapter code is MIT. Details, and which file is which: [LICENSE](LICENSE).
+Our adapter code is MIT. Details, and which file is which: [LICENSE](LICENSE). The LV2 bundle's
+`doap:license` points at that file (`AMYX_LV2_LICENSE_URI` in `plugins/plugins.cmake`).
 
 ## Layout
 
@@ -29,7 +30,9 @@ tools/make_scripts.py  writes test/scripts/*.txt (the factory sounds playing the
 tools/rate_check.py    44.1 vs 48 kHz comparison and the filter's tuning near Nyquist
 tools/vendor_bazzline.sh   re-copy / diff the vendored files from a BAZZLINE checkout
 test/validate.sh       reference validation (ctest bazz_validate)
-test/lv2_bitexact.sh   LV2 bundle vs amyx-dsp, bit-exact (ctest bazz_lv2_bitexact)
+test/lv2_bitexact.sh   LV2 bundle vs amyx-dsp, bit-exact (a case of amyx's ctest lv2_bitexact)
+test/cc_test.cpp       the default MIDI CCs through amyx's slot host (ctest bazz_cc)
+plugins/profiles/      the board cost profile (amyx-dsp profile writes here)
 scripts/build_firmware.sh, scripts/esp_lint.sh   the board firmware / esp-lint in espressif/idf:v5.4.1
 ```
 
@@ -37,7 +40,7 @@ scripts/build_firmware.sh, scripts/esp_lint.sh   the board firmware / esp-lint i
 
 ```
 git submodule update --init
-amyx/dsp/mi/fetch.sh               # optional: only amyx's own lv2_bitexact test needs macro_osc/modal_res
+amyx/dsp/mi/fetch.sh               # optional: adds macro_osc/modal_res (and their lv2_bitexact cases)
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ctest --test-dir build             # amyx's tests over bazz_voice, the reference validation, LV2 bit-exactness
 build/amyx/dsp-host/amyx-dsp check bazz_voice --calib amyx/host/dsp-host/calib/esp32s3_32x4.txt
@@ -45,13 +48,20 @@ build/amyx/dsp-host/amyx-dsp offline -i in.wav -o out.wav -p bazz_voice:acid --s
 python3 tools/rate_check.py build  # needs numpy
 ls build/lv2/bazz_voice.lv2        # LV2_PATH=$PWD/build/lv2 jalv https://github.com/hjanetzek/amyx-bazzline/dsp/bazz_voice
 scripts/build_firmware.sh          # build/fw/amyx.bin with bazz_voice in the slot registry (docker)
-scripts/esp_lint.sh
+scripts/esp_lint.sh                # = amyx/host/dsp-host/tools/esp_lint.sh --extra-dirs $PWD/plugins
 ```
 
+Flashing the board (not done by any script here): `build/fw/flash_args` lists the images and offsets
+(`cd build/fw && python -m esptool --chip esp32s3 write_flash @flash_args`), or merge them into one
+image for offset 0 with `esptool merge_bin -o amyx-bazz-full.bin @flash_args`. On a running board,
+`amyx-dsp profile bazz_voice --write` measures the plugin and updates
+`plugins/profiles/esp32s3_<rate>_<block>x4.txt` (an out-of-tree plugin's profile goes to its own
+dir's `profiles/` by default); the next firmware build compiles it into the admission table.
+
 The top-level CMake adds `amyx/host` with `AMYX_EXTRA_PLUGIN_DIRS=plugins`; `-DAMYX_LV2_ONLY=ON`
-builds only the LV2 bundles. Without this CMake: `cmake -S amyx/host -B build
--DAMYX_EXTRA_PLUGIN_DIRS=$PWD/plugins "-DAMYX_DSP_LV2_PLUGINS=biquad_eq;am_reverb;bazz_voice"`
-(amyx's default LV2 list needs the MI sources), and in an ESP-IDF 5.4 shell
+builds only the LV2 bundles (amyx's default list: its own bundles plus every extra plugin). Without
+this CMake: `cmake -S amyx/host -B build -DAMYX_EXTRA_PLUGIN_DIRS=$PWD/plugins
+-DAMYX_LV2_BITEXACT_CASES=$PWD/test/lv2_bitexact.sh`, and in an ESP-IDF 5.4 shell
 `cd amyx/firmware && idf.py -B build-x -DAMYX_EXTRA_PLUGIN_DIRS=$PWD/../../plugins build`.
 
 ## bazz_voice
@@ -132,16 +142,16 @@ CCs are ignored.
   **inaudible (null)** in `amyx-dsp diff` (residual -90 to -146 dBFS RMS).
 - The default CCs: `test/cc_test.cpp` (ctest `bazz_cc`) drives them through amyx's slot host and checks
   `get_param`, the curves, the rate CC, map precedence, CC 123, and CC = set_param on the output.
-- `amyx-dsp check bazz_voice` passes apart from "settle (a)", a false positive here (it sets every
-  parameter to 37 %, which turns FM, sub, noise and the swarm on, then compares against the cheaper
-  defaults; a fresh instance at those settings costs the same); amyx's ctest suite covers it (block size, is_silent, 48 kHz,
+- `amyx-dsp check bazz_voice` passes (14/14); amyx's ctest suite covers it (block size, is_silent, 48 kHz,
   lint); the LV2 bundle is bit-exact with `amyx-dsp` at 44.1/48 kHz for host periods 7..1024.
 - 44.1 vs 48 kHz (`tools/rate_check.py`): bands below 5 kHz within 2 dB (mean <= 0.3 dB), level within
   0.15 dB; above 5 kHz the LXR wavetables' aliasing differs (bands 40-60 dB down). The filter's
   resonance peak lands within 25-50 cents at both rates from 4 to 16 kHz (the measurement's grid is
   25 cents; the Polivoks peak at 1 kHz is too broad, +5.5 dB, to place better than 150 cents).
 - esp-lint: no soft-double and no libm in `process()`'s call graph; `__divsf3` (the waveshapers'
-  and the Polivoks clip's divisions) remains. 12 KB code, 81 KB rodata (the tables, in flash).
+  and the Polivoks clip's divisions) remains. 12.5 KB code, 81 KB rodata. On the board the code runs
+  from IRAM and the tables stay in flash .rodata (amyx >= dc7cb499 builds extra plugins `noflash_text`:
+  a 75 KB table in internal RAM would take the heap the slots' fast_mem arena comes from).
 
 ## The amyx submodule
 

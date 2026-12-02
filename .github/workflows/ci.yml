@@ -31,13 +31,10 @@ jobs:
       - name: test
         run: ctest --test-dir build --output-on-failure
       - name: amyx-dsp check
-        # TODO: drop continue-on-error once the amyx submodule has the fixed "settle (a)" check
-        # (it compares against defaults; bazz_voice's cost depends on its settings)
-        continue-on-error: true
         run: build/amyx/dsp-host/amyx-dsp check bazz_voice --calib amyx/host/dsp-host/calib/esp32s3_32x4.txt
       - name: 44.1 vs 48 kHz (report)
         run: python3 tools/rate_check.py build
-      - name: "lv2lint (report; known warnings: foaf:mbox, CV port defaults, doap:license for non-MIT plugins)"
+      - name: "lv2lint (report; known warnings: foaf:mbox, CV port defaults)"
         run: if command -v lv2lint >/dev/null; then LV2_PATH=$PWD/build/lv2 lv2lint https://github.com/hjanetzek/amyx-bazzline/dsp/bazz_voice || true; else echo "lv2lint not packaged in debian trixie; skipped"; fi
 
   firmware:
@@ -59,11 +56,12 @@ jobs:
             -DAMYX_EXTRA_PLUGIN_DIRS=$GITHUB_WORKSPACE/plugins build
           grep -q amyx_dsp_plugin_bazz_voice $GITHUB_WORKSPACE/build/fw/amyx_dsp_gen/amyx_dsp_registry.c
       - name: esp-lint
+        # (esp_lint.sh --extra-dirs runs this in the same image via docker; here we already are in it)
         shell: bash
         run: |
           . $IDF_PATH/export.sh
-          python3 amyx/host/dsp-host/tools/esp_lint.py --dsp amyx/dsp --out /tmp/el --plugins-list /dev/null \
-            --extra $GITHUB_WORKSPACE/plugins/bazz_voice
+          python3 amyx/host/dsp-host/tools/esp_lint.py --dsp amyx/dsp --out /tmp/el \
+            --extra-dirs $GITHUB_WORKSPACE/plugins
       - uses: actions/upload-artifact@v4
         with:
           name: amyx-bazzline-firmware

@@ -3,13 +3,19 @@
 # several host periods, at 48 and 44.1 kHz (after amyx/host/lv2/test_bitexact.sh, which needs the MI
 # plugins). Notes (slides, accents), bends, default MIDI CCs (the wrapper forwards them to midi()) and
 # parameter changes on 1024-frame boundaries.
-#   test/lv2_bitexact.sh BUILD_DIR
+#   test/lv2_bitexact.sh AMYX_DSP LV2_OFFLINE LV2_DIR WORKDIR   (an AMYX_LV2_BITEXACT_CASES script: ctest
+#                                                               lv2_bitexact runs it)
+#   test/lv2_bitexact.sh BUILD_DIR                              (by hand, on the top-level build)
 # SPDX-License-Identifier: MIT
 set -eu
-B=$(cd "$1" && pwd)
-D=$B/amyx/dsp-host/amyx-dsp H=$B/amyx/dsp-host/lv2_offline W=$B/lv2_bitexact_bazz
+if [ $# -ge 4 ]; then
+    D=$1 H=$2 L=$3 W=$4/bazz_voice
+else
+    B=$(cd "$1" && pwd)
+    D=$B/amyx/dsp-host/amyx-dsp H=$B/amyx/dsp-host/lv2_offline L=$B/lv2 W=$B/lv2_bitexact_bazz
+fi
 U=https://github.com/hjanetzek/amyx-bazzline/dsp/bazz_voice
-export LV2_PATH="$B/lv2${LV2_PATH:+:$LV2_PATH}"
+export LV2_PATH="$L${LV2_PATH:+:$LV2_PATH}"
 mkdir -p "$W"
 cd "$W"
 fail=0

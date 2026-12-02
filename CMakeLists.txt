@@ -12,15 +12,9 @@ if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/amyx/host/CMakeLists.txt)
   message(FATAL_ERROR "amyx/ is empty: git submodule update --init")
 endif()
 set(AMYX_EXTRA_PLUGIN_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/plugins CACHE STRING "amyx out-of-tree plugin dirs")
-# the LV2 bundles to build (amyx's default list needs the fetched MI sources; biquad_eq and
-# am_reverb are amyx's lv2_bitexact test subjects, which also wants macro_osc/modal_res once the MI
-# sources are fetched: amyx/dsp/mi/fetch.sh)
-set(_lv2 "biquad_eq;am_reverb")
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/amyx/dsp/mi/src/eurorack)
-  list(APPEND _lv2 macro_osc_0 modal_res_0)
-endif()
-list(APPEND _lv2 bazz_voice)
-set(AMYX_DSP_LV2_PLUGINS "${_lv2}" CACHE STRING "LV2 bundles")
+# LV2: amyx's default bundle list covers bazz_voice (every extra plugin); our bit-exact case joins
+# amyx's ctest lv2_bitexact
+set(AMYX_LV2_BITEXACT_CASES ${CMAKE_CURRENT_SOURCE_DIR}/test/lv2_bitexact.sh CACHE STRING "lv2_bitexact cases")
 add_subdirectory(amyx/host amyx)
 
 if(NOT AMYX_LV2_ONLY)
@@ -41,7 +35,4 @@ if(NOT AMYX_LV2_ONLY)
   add_executable(bazz_cc_test test/cc_test.cpp)
   target_link_libraries(bazz_cc_test PRIVATE amyx_dsp_host)
   add_test(NAME bazz_cc COMMAND bazz_cc_test)
-  if(TARGET lv2_offline)
-    add_test(NAME bazz_lv2_bitexact COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/lv2_bitexact.sh ${CMAKE_BINARY_DIR})
-  endif()
 endif()
