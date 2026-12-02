@@ -20,7 +20,21 @@
  * Parameters, in display order (LV2 symbols; stable forever, append only): see params[] below. They are
  * BAZZLINE's 37 sound knobs in natural units (bazz_map.h has the curves; a LOG parameter's knob position is
  * BAZZLINE's knob), with LFO RATE split into lfo_rate (Hz, mod_sync = Free) and lfo_div (mod_sync =
- * Tempo), plus route. */
+ * Tempo), plus route.
+ *
+ * Default MIDI CCs (midi(): any channel the host passes on; values over the parameter's range, LOG params
+ * on their log curve, stepped params in equal zones of the 0..127 travel, pan centred at 64; through set_param, so get_param
+ * and board UIs follow; an LV2 host's control port does not). A board-side map (D M) on the same CC takes precedence: the host doesn't forward mapped
+ * CCs. CC 0/32 are normally Bank Select MSB/LSB (some keyboards send them with program changes).
+ * CC 120/123 (all sound/notes off) are handled by the host (all_notes_off). Unlisted CCs are ignored.
+ *   page 1   0 cutoff      32 resonance  16 vcf_env    17 vcf_dec    18 acc_amt    19 drive       20 slide_time  21 sub_lvl
+ *   page 2  22 osc_mode    23 wave       24 wave_pos   25 fm_ratio   26 fm_lvl     27 noise_lvl   28 detune      29 sw_mix
+ *   page 3  30 vcf_atk     31 keytrack  (32 resonance) 33 vca_atk    34 vca_env    35 env_cv      36 pitch_dec   37 acc_sweep
+ *   page 4  38 mod_wave    39 mod_dest   40 lfo_lvl    41 lfo rate*  42 mod_sync   43 sw_rate     44 tone        45 fmodel
+ *   GM      1 lfo_lvl (mod wheel)   7 level   10 pan   71 resonance   74 cutoff
+ *   switches 102 sw_mode   103 fmode   104 curve   105 drive_pos
+ *   * CC 41 sets lfo_rate with mod_sync = Free and lfo_div with mod_sync = Tempo (BAZZLINE's one LFO RATE knob).
+ * (CC 32 is on page 1, so page 3's third control is a second resonance.) */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -194,6 +208,49 @@ static void all_notes_off(void *mem)
     bz_note_off(s->v);
 }
 
+/* ---- default MIDI CCs (the table in the header comment) */
+#define CC_RATE 0x80   /* lfo_rate or lfo_div, after mod_sync */
+static const struct { uint8_t cc, param; } CC_MAP[] = {
+    {0, BZ_CUTOFF}, {32, BZ_RESO}, {16, BZ_VCF_ENV}, {17, BZ_VCF_DEC},
+    {18, BZ_ACC_AMT}, {19, BZ_DRIVE}, {20, BZ_SLIDE}, {21, BZ_SUB_LVL},
+    {22, BZ_OSC_MODE}, {23, BZ_WAVE}, {24, BZ_WAVE_POS}, {25, BZ_FM_RATIO},
+    {26, BZ_FM_LVL}, {27, BZ_NOISE_LVL}, {28, BZ_DETUNE}, {29, BZ_SW_MIX},
+    {30, BZ_VCF_ATK}, {31, BZ_KEYTRACK}, {33, BZ_VCA_ATK}, {34, BZ_VCA_ENV},
+    {35, BZ_ENV_CV}, {36, BZ_PITCH_DEC}, {37, BZ_ACC_SWEEP},
+    {38, BZ_MOD_WAVE}, {39, BZ_MOD_DEST}, {40, BZ_LFO_LVL}, {41, CC_RATE},
+    {42, BZ_MOD_SYNC}, {43, BZ_SW_RATE}, {44, BZ_TONE}, {45, BZ_FMODEL},
+    {1, BZ_LFO_LVL}, {7, BZ_LEVEL}, {10, BZ_PAN}, {71, BZ_RESO}, {74, BZ_CUTOFF},
+    {102, BZ_SW_MODE}, {103, BZ_FMODE}, {104, BZ_CURVE}, {105, BZ_DRIVE_POS},
+};
+
+/* a 7-bit CC value as parameter i's value */
+static float cc_value(uint32_t i, uint8_t v)
+{
+    const amyx_dsp_param_t *q = &params[i];
+    const float x = (float)v / 127.f;
+    if (q->flags & STEP) {   /* equal zones: each option gets the same travel */
+        const float n = q->max - q->min + 1.f, k = floorf((float)v * n / 128.f);
+        return q->min + (k > n - 1.f ? n - 1.f : k);
+    }
+    if (q->flags & LOGP) return v == 127 ? q->max : q->min * powf(q->max / q->min, x);
+    if (q->min < 0.f && q->max > 0.f)   /* bipolar (pan): 64 is the centre */
+        return v <= 64 ? q->min * (float)(64 - v) / 64.f : q->max * (float)(v - 64) / 63.f;
+    return v == 127 ? q->max : q->min + (q->max - q->min) * x;
+}
+
+static void midi(void *mem, const uint8_t *msg, uint32_t len)
+{
+    st_t *s = (st_t *)mem;
+    if (len < 3 || (msg[0] & 0xF0) != 0xB0) return;
+    for (uint32_t k = 0; k < sizeof CC_MAP / sizeof CC_MAP[0]; k++)
+        if (CC_MAP[k].cc == msg[1]) {
+            uint32_t i = CC_MAP[k].param;
+            if (i == CC_RATE) i = s->p[BZ_MOD_SYNC] >= 1.f ? BZ_LFO_DIV : BZ_LFO_RATE;
+            set_param(mem, i, cc_value(i, msg[2] & 127));
+            return;
+        }
+}
+
 static void pitch_bend(void *mem, float semitones) { ((st_t *)mem)->v->bend = semitones; }
 static void tempo(void *mem, float bpm) { bz_tempo(((st_t *)mem)->v, bpm); }
 
@@ -272,7 +329,7 @@ const amyx_dsp_plugin_t amyx_dsp_plugin_bazz_voice = {
     .description = "LXRXXL BAZZLINE bass voice (DB-01 style: VCO/FM/wave osc, sub, noise, BBD/unison swarm, "
                    "Polivoks/diode filter, accent sweep, slide); LXR02 Open licence (non-commercial)",
     .license = "LicenseRef-LXR02-Open",
-    .version = (0u << 16) | (1u << 8) | 0u,
+    .version = (0u << 16) | (2u << 8) | 0u,   /* 0.2: default MIDI CCs */
     .category = AMYX_DSP_CAT_OSC,
     .flags = AMYX_DSP_FLAG_NO_CV_IN,
     .num_params = BZ_NP,
@@ -288,6 +345,7 @@ const amyx_dsp_plugin_t amyx_dsp_plugin_bazz_voice = {
     .all_notes_off = all_notes_off,
     .pitch_bend = pitch_bend,
     .tempo = tempo,
+    .midi = midi,
     .num_presets = NUM_PRESETS,
     .preset_name = preset_name,
     .load_preset = load_preset,

@@ -97,13 +97,44 @@ in float/int32 with the same bits), coefficients computed on parameter change in
 call, libm-free control-rate and FOLD maths, the 8-frame control grid carried across blocks (block-size
 independent), flushed envelope tails, a 5 ms smoother on the cutoff, pitch bend.
 
+### Default MIDI CCs
+
+`bazz_voice` answers these CCs itself (`midi()`, any channel the host passes on). A CC goes through
+`set_param`, so smoothing, coefficients and `get_param` are the same as for any parameter change.
+Values cover the parameter's range: log parameters on their log curve, stepped ones in equal zones of
+the 0..127 travel (e.g. `osc_mode`: 0-42 VCO, 43-84 FM, 85-127 Wave), `pan` centred at 64. Unlisted
+CCs are ignored.
+
+| page | CC: param (8 per page) |
+|---|---|
+| 1 filter/accent | 0 `cutoff`, 32 `resonance`, 16 `vcf_env`, 17 `vcf_dec`, 18 `acc_amt`, 19 `drive`, 20 `slide_time`, 21 `sub_lvl` |
+| 2 oscillator | 22 `osc_mode`, 23 `wave`, 24 `wave_pos`, 25 `fm_ratio`, 26 `fm_lvl`, 27 `noise_lvl`, 28 `detune`, 29 `sw_mix` |
+| 3 envelopes | 30 `vcf_atk`, 31 `keytrack`, (32 `resonance`, as on page 1), 33 `vca_atk`, 34 `vca_env`, 35 `env_cv`, 36 `pitch_dec`, 37 `acc_sweep` |
+| 4 mod/tone | 38 `mod_wave`, 39 `mod_dest`, 40 `lfo_lvl`, 41 LFO rate (`lfo_rate` when `mod_sync` = Free, `lfo_div` when Tempo), 42 `mod_sync`, 43 `sw_rate`, 44 `tone`, 45 `fmodel` |
+| GM | 1 `lfo_lvl` (mod wheel), 7 `level`, 10 `pan`, 71 `resonance`, 74 `cutoff` |
+| switches | 102 `sw_mode`, 103 `fmode`, 104 `curve`, 105 `drive_pos` |
+
+- **Board maps win:** a `D M` map on the same CC takes precedence. The slot host doesn't forward a
+  mapped CC to the plugin (the same in `amyx-dsp`).
+- **CC 0 and 32** are normally Bank Select MSB/LSB. A keyboard that sends bank select with program
+  changes will move `cutoff`/`resonance`; turn that off on the keyboard or map CC 0/32 elsewhere.
+- **CC 120/123** (all sound/notes off) are handled by the host (`all_notes_off`). They never reach `midi()`.
+- **LV2:** the wrapper forwards CCs from the MIDI input to `midi()` (test/lv2_bitexact.sh checks
+  this bit-exactly). The host's control port for that parameter doesn't follow the change: the CC
+  value holds until the port is moved, and then the port wins.
+- `route` has no CC.
+
 ## Validation
 
 - **Reference renders** (`test/validate.sh`): BAZZLINE's unmodified `voice.c` (via `tools/bazz_ref`)
   and `bazz_voice` in `amyx-dsp offline` play the same scripts (each factory sound on its demo
   pattern, plus band pass/S&H, unison morph, fold/noise and FM/wave patches): all 12 are
   **inaudible (null)** in `amyx-dsp diff` (residual -90 to -146 dBFS RMS).
-- `amyx-dsp check bazz_voice` passes; amyx's ctest suite covers it (block size, is_silent, 48 kHz,
+- The default CCs: `test/cc_test.cpp` (ctest `bazz_cc`) drives them through amyx's slot host and checks
+  `get_param`, the curves, the rate CC, map precedence, CC 123, and CC = set_param on the output.
+- `amyx-dsp check bazz_voice` passes apart from "settle (a)", a false positive here (it sets every
+  parameter to 37 %, which turns FM, sub, noise and the swarm on, then compares against the cheaper
+  defaults; a fresh instance at those settings costs the same); amyx's ctest suite covers it (block size, is_silent, 48 kHz,
   lint); the LV2 bundle is bit-exact with `amyx-dsp` at 44.1/48 kHz for host periods 7..1024.
 - 44.1 vs 48 kHz (`tools/rate_check.py`): bands below 5 kHz within 2 dB (mean <= 0.3 dB), level within
   0.15 dB; above 5 kHz the LXR wavetables' aliasing differs (bands 40-60 dB down). The filter's
