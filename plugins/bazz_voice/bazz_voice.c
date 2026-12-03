@@ -99,6 +99,58 @@ static const amyx_dsp_param_t params[NPARAMS] = {
     {"cutoff_now", "Hz", 30.0f, 16000.0f, 279.53606f, LOGP | AMYX_DSP_PARAM_OUTPUT, "Mon Filter"},   /* (<= 4 per group) */
 };
 
+#if AMYX_DSP_API_VERSION >= 8
+/* API v8 display labels (label <= 16, short <= 10; none of " \\ ; = , | :) and scale points */
+static const amyx_dsp_scale_point_t PT_GATE[] = {{0.015f, "Gate"}};   /* <= 16.84 ms: the VCA follows the key */
+static const amyx_dsp_scale_point_t PT_OFF[] = {{-60.0f, "Off"}};
+static const amyx_dsp_param_info_t info[NPARAMS] = {
+    [BZ_OSC_MODE] = {"Osc Mode", "Osc", 0, 0},
+    [BZ_WAVE] = {"Waveform", "Wave", 0, 0},
+    [BZ_WAVE_POS] = {"Wave Morph", "Morph", 0, 0},
+    [BZ_FM_RATIO] = {"FM Ratio", "FM Ratio", 0, 0},
+    [BZ_FM_LVL] = {"FM Level", "FM", 0, 0},
+    [BZ_SUB_LVL] = {"Sub Level", "Sub", 0, 0},
+    [BZ_NOISE_LVL] = {"Noise Level", "Noise", 0, 0},
+    [BZ_SW_MODE] = {"Swarm Mode", "Swarm", 0, 0},
+    [BZ_DETUNE] = {"Detune", "Detune", 0, 0},
+    [BZ_SW_RATE] = {"Swarm Rate", "Sw Rate", 0, 0},
+    [BZ_SW_MIX] = {"Swarm Mix", "Sw Mix", 0, 0},
+    [BZ_FMODEL] = {"Filter Model", "Model", 0, 0},
+    [BZ_FMODE] = {"Filter Mode", "Mode", 0, 0},
+    [BZ_CUTOFF] = {"Cutoff", "Cutoff", 0, 0},
+    [BZ_RESO] = {"Resonance", "Reso", 0, 0},
+    [BZ_VCF_ENV] = {"VCF Env Amount", "VCF Env", 0, 0},
+    [BZ_VCF_ATK] = {"VCF Attack", "VCF Atk", 0, 0},
+    [BZ_VCF_DEC] = {"VCF Decay", "VCF Dec", 0, 0},
+    [BZ_KEYTRACK] = {"Key Tracking", "Keytrack", 0, 0},
+    [BZ_DRIVE] = {"Drive", "Drive", 0, 0},
+    [BZ_DRIVE_POS] = {"Drive Position", "Drive Pos", 0, 0},
+    [BZ_CURVE] = {"Drive Curve", "Curve", 0, 0},
+    [BZ_TONE] = {"Tone", "Tone", 0, 0},
+    [BZ_VCA_ATK] = {"VCA Attack", "VCA Atk", 0, 0},
+    [BZ_VCA_ENV] = {"VCA Decay", "VCA Dec", PT_GATE, 1},
+    [BZ_LEVEL] = {"Level", "Level", PT_OFF, 1},
+    [BZ_PAN] = {"Pan", "Pan", 0, 0},
+    [BZ_ACC_AMT] = {"Accent", "Accent", 0, 0},
+    [BZ_ACC_SWEEP] = {"Accent Sweep", "Sweep", 0, 0},
+    [BZ_SLIDE] = {"Slide Time", "Slide", 0, 0},
+    [BZ_ENV_CV] = {"Pitch Env Amt", "Pitch Env", 0, 0},
+    [BZ_PITCH_DEC] = {"Pitch Decay", "Pitch Dec", 0, 0},
+    [BZ_MOD_WAVE] = {"Mod Waveform", "Mod Wave", 0, 0},
+    [BZ_MOD_DEST] = {"Mod Destination", "Mod Dest", 0, 0},
+    [BZ_LFO_LVL] = {"Mod Depth", "Depth", 0, 0},
+    [BZ_MOD_SYNC] = {"Mod Sync", "Sync", 0, 0},
+    [BZ_LFO_RATE] = {"Mod Rate", "Rate", 0, 0},
+    [BZ_LFO_DIV] = {"Mod Division", "Division", 0, 0},
+    [BZ_ROUTE] = {"Output", "Output", 0, 0},
+    [M_ACCENT] = {"Accent", "Accent", 0, 0},
+    [M_SLIDE] = {"Slide", "Slide", 0, 0},
+    [M_GATE] = {"Gate", "Gate", 0, 0},
+    [M_ENV] = {"Amp Env", "Amp Env", 0, 0},
+    [M_CUTOFF] = {"Cutoff Now", "Cutoff", 0, 0},
+};
+#endif
+
 /* option labels (<= 10 characters; values stable forever) */
 static const char *const L_OSC[] = {"VCO", "FM", "Wave"};
 static const char *const L_WAVE[] = {"Square", "Saw", "Triangle"};
@@ -389,4 +441,7 @@ const amyx_dsp_plugin_t amyx_dsp_plugin_bazz_voice = {
                AMYX_DSP_BUS(AMYX_DSP_OUT_USB_IN_1) | AMYX_DSP_BUS(AMYX_DSP_OUT_USB_IN_2),
     .latency = 0,
     .is_silent = is_silent,
+#if AMYX_DSP_API_VERSION >= 8
+    .param_info = info,
+#endif
 };
