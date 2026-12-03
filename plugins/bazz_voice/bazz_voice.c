@@ -22,7 +22,8 @@
  * BAZZLINE's knob), with LFO RATE split into lfo_rate (Hz, mod_sync = Free) and lfo_div (mod_sync =
  * Tempo), plus route. Units: env_cv in semitones (BAZZLINE: 48 knob^2), level in dB (BAZZLINE's gain
  * 1.25 knob^2; -60 dB = off). Then output params (monitors, group "Monitor"): accent_on (the sounding note
- * is accented), slide_on (the pitch is gliding), gate_on (a key is held), amp_env (0..1), then cutoff_now (the
+ * is accented), slide_on (the sounding note was reached by a slide: from the legato note-on until its key is released
+ * or a non-legato note starts, like the DB-01's slide LED; the glide itself is often only ~20 ms), gate_on (a key is held), amp_env (0..1), then cutoff_now (the
  * filter's cutoff in Hz this control step, with envelope/accent/keytrack/modulator; the knob while asleep).
  *
  * Default MIDI CCs (midi(): any channel the host passes on; values over the parameter's range, LOG params
@@ -156,7 +157,7 @@ static float get_param(void *mem, uint32_t i)
     const bz_voice *v = s->v;
     switch (i) {
     case M_ACCENT: return v->active && v->accent > 0.5f ? 1.f : 0.f;   /* this note is accented */
-    case M_SLIDE: return v->active && v->glide > 0.f ? 1.f : 0.f;      /* the pitch is gliding */
+    case M_SLIDE: return v->active && v->slid ? 1.f : 0.f;   /* the sounding note was reached by a slide */
     case M_GATE: return v->gate ? 1.f : 0.f;                           /* a key is held */
     case M_CUTOFF: {   /* the filter's cutoff now (envelopes, accent, keytrack, modulator); asleep: the knob */
         if (v->active) return v->fcNow;

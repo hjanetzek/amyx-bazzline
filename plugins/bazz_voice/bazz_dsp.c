@@ -141,7 +141,7 @@ static void voice_rest(bz_voice *v)
     v->noise = 0x9E3779B9u;
     v->note = v->target = 48;
     v->glide = v->penv = v->aenv = v->fenv = 0;
-    v->aStage = v->fStage = v->gate = v->modOn = v->active = 0;
+    v->aStage = v->fStage = v->gate = v->modOn = v->active = v->slid = 0;
     v->accent = v->sweep = v->vel = 0;
     v->lfoPh = 0;
     v->lfoRnd = 0x2545F491u;
@@ -276,10 +276,12 @@ void bz_note_on(bz_voice *v, float note, float vel, int accent, int slide)
         /* a slide: no new envelopes, the pitch glides (the 303's and the DB-01's slide) */
         v->glide = v->glideK;
         v->accent = accent ? 1.f : v->accent;
+        v->slid = 1;
         return;
     }
     v->note = note;
     v->glide = 0;
+    v->slid = 0;
     v->gate = 1;
     v->accent = accent ? 1.f : 0.f;
     if (accent) v->sweep = clampf(v->sweep + 0.25f + v->sweepHalf, 0, 1.5f);
@@ -298,7 +300,7 @@ void bz_note_on(bz_voice *v, float note, float vel, int accent, int slide)
     if (v->modWave >= 3 && v->sync) v->lfoPh = 0;   /* a tempo S&H / noise restarts with the note */
 }
 
-void bz_note_off(bz_voice *v) { v->gate = 0; }
+void bz_note_off(bz_voice *v) { v->gate = 0; v->slid = 0; }   /* (slid: the slid note ends with its key) */
 
 /* ---------------------------------------------------------------- the modulator */
 static inline float lfo_step(bz_voice *v)

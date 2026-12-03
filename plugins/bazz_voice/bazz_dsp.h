@@ -33,6 +33,7 @@ typedef struct bz_voice {
     uint32_t noise;
     float note, target, glide, penv, aenv, fenv;
     uint8_t aStage, fStage, gate, modOn, active;
+    uint8_t slid;                       /* the sounding note was reached by a slide (monitor; DB-01 slide LED) */
     float accent, sweep, vel;
     uint32_t lfoPh, lfoRnd;             /* lfoPh: was a double in [0, 1), now a 32-bit phase */
     float lfoHold, lfoPrev, lfoNext;

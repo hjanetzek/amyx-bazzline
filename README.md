@@ -100,7 +100,7 @@ taper exactly; LFO RATE is split into `lfo_rate` for Free and `lfo_div` for Temp
 | Mod | `mod_wave` Triangle/Saw/Square/S&H/Noise, `mod_dest` Pitch/Cutoff/Drive/Wave/FM, `lfo_lvl` %, `mod_sync` Free/Tempo |
 | Mod Rate | `lfo_rate` 0.05..38.8 Hz, `lfo_div` 4 bars..1/32 |
 | Out | `route` DAC/USB IN (no LV2 port: the wrapper runs it on DAC) |
-| Monitor (outputs) | `accent_on` (the sounding note is accented), `slide_on` (the pitch is gliding), `gate_on` (a key is held), `amp_env` 0..1 |
+| Monitor (outputs) | `accent_on` (the sounding note is accented), `slide_on` (the sounding note was reached by a slide: from the legato note-on until its key is released or a non-legato note starts, like the DB-01's slide LED), `gate_on` (a key is held), `amp_env` 0..1 |
 | Mon Filter (output) | `cutoff_now` Hz: the filter's cutoff this control step (knob + filter env + accent + keytrack + modulator), the knob while the voice sleeps |
 | LV2 only | `bend_range` (semitones, default 2; added by the amyx LV2 wrapper, which scales MIDI pitch bend by it before `pitch_bend`) |
 

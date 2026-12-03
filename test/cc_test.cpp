@@ -151,14 +151,25 @@ int main()
         note(1, 48, 90);   // over the held key: a slide, not accented (the accent stays: legato)
         m.block();
         CHECK(m.get("slide_on") == 1, "slide_on");
-        for (int b = 0; b < 600; b++) m.block();   // ~0.2 s to within 0.001 st at slide_time 21 ms
-        CHECK(m.get("slide_on") == 0, "slide ended");
+        for (int b = 0; b < 600; b++) m.block();   // the glide is long over (~0.2 s at slide_time 21 ms) ...
+        CHECK(m.get("slide_on") == 1, "slide_on must stay high while the slid note sounds");
         float c1 = m.get("cutoff_now");
         for (int b = 0; b < 200; b++) m.block();
         CHECK(m.get("cutoff_now") < c1, "cutoff_now follows the decaying env (%g -> %g)", (double)c1, (double)m.get("cutoff_now"));
-        note(0, 36, 0); note(0, 48, 0);
+        note(0, 36, 0);   // the first key up: the slid note (48) still held
         m.block();
-        CHECK(m.get("gate_on") == 0, "gate after release");
+        CHECK(m.get("slide_on") == 1 && m.get("gate_on") == 1, "slide_on with the slid key held");
+        note(0, 48, 0);
+        m.block();
+        CHECK(m.get("gate_on") == 0 && m.get("slide_on") == 0, "gate/slide after release");
+        note(1, 40, 90); note(1, 43, 90);   // a slide, then a non-legato note clears it
+        m.block();
+        CHECK(m.get("slide_on") == 1, "slide_on (second slide)");
+        note(0, 40, 0); note(0, 43, 0); note(1, 45, 90);
+        m.block();
+        CHECK(m.get("slide_on") == 0 && m.get("gate_on") == 1, "a non-legato note clears slide_on");
+        note(0, 45, 0);
+        m.block();
         const uint32_t mi = (uint32_t)idx("gate_on");
         P->set_param(m.h.slot(0).mem, mi, 1.0f);   // outputs ignore set_param
         CHECK(m.get("gate_on") == 0, "set_param on an output param");
