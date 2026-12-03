@@ -47,6 +47,7 @@ typedef struct bz_voice {
     uint32_t inc, incMod, uniInc[3];
     int ti, tiSub;
     float g2, kRes, polG, drvG, ampNow, wavePos, fmNow, swD[2];
+    float fcNow;                        /* this step's filter cutoff in Hz (monitor) */
 
     /* ---- the swarm's delay line (in the bulk memory: PSRAM on the board) */
     float *bbd;

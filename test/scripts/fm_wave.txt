@@ -5,7 +5,7 @@
 0 set 0.lfo_rate 0.8
 0 set 0.fm_ratio 9
 0 set 0.vca_env 0.015
-0 set 0.env_cv 30
+0 set 0.env_cv 4.32
 0 set 0.vca_atk 0.004
 0 set 0.vcf_atk 0.01
 0.0000 note 36 127 0.0600

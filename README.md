@@ -94,12 +94,20 @@ taper exactly; LFO RATE is split into `lfo_rate` for Free and `lfo_div` for Temp
 | Filter | `fmodel` Polivoks/Diode, `fmode` BP/LP, `cutoff` 30..17644 Hz, `resonance` % |
 | Filter Env | `vcf_env` 0..6 oct, `vcf_atk` 0.5 ms..1 s, `vcf_dec` 10 ms..3 s, `keytrack` % |
 | Drive | `drive` %, `drive_pos` Pre/Post, `curve` Soft/Hard/Fold, `tone` 500..20000 Hz |
-| Amp | `vca_atk` 0.5 ms..1 s, `vca_env` 15 ms..4.95 s (bottom 2 % of the knob: Gate), `level` %, `pan` L100..R100 |
+| Amp | `vca_atk` 0.5 ms..1 s, `vca_env` 15 ms..4.95 s (<= 16.84 ms, the bottom 2 % of the knob's log travel: Gate, the VCA follows the key), `level` -60..+1.94 dB (-60 = off; default -1.94 dB = BAZZLINE's 0.8), `pan` L100..R100 |
 | Accent | `acc_amt` %, `acc_sweep` %, `slide_time` 5 ms..0.6 s |
-| Pitch | `env_cv` % (pitch env depth, 0..48 st, square taper), `pitch_dec` 5 ms..1 s |
+| Pitch | `env_cv` 0..48 st (pitch envelope depth), `pitch_dec` 5 ms..1 s |
 | Mod | `mod_wave` Triangle/Saw/Square/S&H/Noise, `mod_dest` Pitch/Cutoff/Drive/Wave/FM, `lfo_lvl` %, `mod_sync` Free/Tempo |
 | Mod Rate | `lfo_rate` 0.05..38.8 Hz, `lfo_div` 4 bars..1/32 |
-| Out | `route` DAC/USB IN |
+| Out | `route` DAC/USB IN (no LV2 port: the wrapper runs it on DAC) |
+| Monitor (outputs) | `accent_on` (the sounding note is accented), `slide_on` (the pitch is gliding), `gate_on` (a key is held), `amp_env` 0..1 |
+| Mon Filter (output) | `cutoff_now` Hz: the filter's cutoff this control step (knob + filter env + accent + keytrack + modulator), the knob while the voice sleeps |
+| LV2 only | `bend_range` (semitones, default 2; added by the amyx LV2 wrapper, which scales MIDI pitch bend by it before `pitch_bend`) |
+
+0.3 changed two units: `env_cv` is now semitones (was %, BAZZLINE's knob: st = 48 knob^2) and `level`
+dB (was %: dB = 20 log10(1.25 knob^2)). CC 35/7 keep BAZZLINE's knob taper, the presets are the same
+sounds; saved LV2 presets/state or board maps made with 0.2 values need converting (old % p: st =
+48 (p/100)^2, dB = 20 log10(1.25 (p/100)^2)). The monitors are LV2 output ports `mon_<name>`.
 
 What the port changed against `voice.c` (exhaustively listed at the top of `bazz_dsp.c`): the rate
 from `init` instead of a hard-coded 44100, no doubles (32-bit LFO/swarm phases, the FM phase maths
@@ -112,7 +120,8 @@ independent), flushed envelope tails, a 5 ms smoother on the cutoff, pitch bend.
 `bazz_voice` answers these CCs itself (`midi()`, any channel the host passes on). A CC goes through
 `set_param`, so smoothing, coefficients and `get_param` are the same as for any parameter change.
 Values cover the parameter's range: log parameters on their log curve, stepped ones in equal zones of
-the 0..127 travel (e.g. `osc_mode`: 0-42 VCO, 43-84 FM, 85-127 Wave), `pan` centred at 64. Unlisted
+the 0..127 travel (e.g. `osc_mode`: 0-42 VCO, 43-84 FM, 85-127 Wave), `pan` centred at 64, `env_cv`
+(CC 35) and `level` (CC 7) on BAZZLINE's knob taper (CC 7 at 0: level off). Unlisted
 CCs are ignored.
 
 | page | CC: param (8 per page) |

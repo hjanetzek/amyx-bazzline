@@ -240,7 +240,7 @@ void bz_set(bz_voice *v, uint32_t p, float x)
         v->gated = logf(x / 0.015f) / logf(330.f) <= 0.02f;
         v->aDec = decay(v, x);
         break;
-    case BZ_LEVEL: v->gain = 1.25f * k * k; break;
+    case BZ_LEVEL: v->gain = x <= -60.f ? 0.f : powf(10.f, x / 20.f); break;   /* dB (voice.c: 1.25 knob^2); -60 = off */
     case BZ_PAN: {
         const float pan = clampf((x + 100.f) * 0.005f, 0, 1);
         v->panL = cosf(pan * 1.5707963f) * 1.41421356f;
@@ -252,7 +252,7 @@ void bz_set(bz_voice *v, uint32_t p, float x)
     case BZ_ACC_AMT: v->accAmt = k; break;
     case BZ_ACC_SWEEP: v->sweepHalf = 0.5f * k; break;
     case BZ_SLIDE: v->glideK = coef(v, x); break;
-    case BZ_ENV_CV: v->pAmt = 48.f * k * k; break;   /* semitones */
+    case BZ_ENV_CV: v->pAmt = x; break;   /* semitones (voice.c: 48 knob^2) */
     case BZ_PITCH_DEC: v->pDec = decay(v, x); break;
     case BZ_MOD_WAVE: v->modWave = (int)x; break;
     case BZ_MOD_DEST: v->modDest = (int)x; break;
@@ -372,6 +372,7 @@ static void control(bz_voice *v)
         /* the filter: at 2x the rate. Polivoks: g = tan(pi fc / fs2); diode ladder: a one-pole per stage */
         fc = bzm_exp2(clampf(cut, 4.3f, 14.1f));
         if (fc > 16000.f) fc = 16000.f;
+        v->fcNow = fc;
         if (!v->diode) {
             v->g2 = bzm_tan(3.14159265f * fc / v->sr2);
             v->kRes = v->kResPol;

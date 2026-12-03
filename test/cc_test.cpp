@@ -1,4 +1,4 @@
-// cc_test.cpp -- bazz_voice's default MIDI CCs through amyx's slot host (the harness's MIDI dispatch:
+// cc_test.cpp -- bazz_voice's default MIDI CCs and its monitor params through amyx's slot host (the harness's MIDI dispatch:
 // the same path as amyx-dsp offline/realtime): CC -> param value via get_param, LOG/stepped/bipolar
 // curves, the rate CC following mod_sync, host maps taking precedence, CC 123, unlisted CCs ignored,
 // and a CC reaching the sound (output differs, the same as set_param).
@@ -82,7 +82,13 @@ int main()
         r.cc(10, 64);  CHECK(r.get("pan") == 0.0f, "pan@64 %g", (double)r.get("pan"));
         r.cc(10, 0);   CHECK(r.get("pan") == -100.0f, "pan@0");
         r.cc(10, 127); CHECK(r.get("pan") == 100.0f, "pan@127");
-        r.cc(7, 127);  CHECK(near(r.get("level"), 100.0f), "level");
+        r.cc(7, 127);  CHECK(near(r.get("level"), 1.9382f), "level@127 %g", (double)r.get("level"));
+        r.cc(7, 0);    CHECK(r.get("level") == -60.0f, "level@0 (off) %g", (double)r.get("level"));
+        r.cc(7, 102);  CHECK(near(r.get("level"), 20.0f * log10f(1.25f * (102.0f / 127.0f) * (102.0f / 127.0f))),
+                             "level taper %g", (double)r.get("level"));
+        r.cc(35, 127); CHECK(near(r.get("env_cv"), 48.0f), "env_cv@127");
+        r.cc(35, 64);  CHECK(near(r.get("env_cv"), 48.0f * (64.0f / 127.0f) * (64.0f / 127.0f)), "env_cv taper %g",
+                             (double)r.get("env_cv"));
         r.cc(74, 0);   CHECK(near(r.get("cutoff"), 30.0f), "cc74");
         r.cc(1, 127);  CHECK(near(r.get("lfo_lvl"), 100.0f), "mod wheel");
         // the rate CC follows mod_sync
@@ -130,6 +136,37 @@ int main()
             eq &= a.o[0] == b.o[0];
         }
         CHECK(eq, "CC vs set_param output differs");
+    }
+    // monitors (output params): accent, slide, gate, amp env, the live cutoff
+    {
+        Rig m(44100.0f);
+        auto note = [&](int on, int n, int vel) { const uint8_t e[3] = {(uint8_t)(on ? 0x90 : 0x80), (uint8_t)n, (uint8_t)vel}; m.h.post_midi(e, 3); };
+        CHECK(m.get("gate_on") == 0 && m.get("amp_env") == 0 && near(m.get("cutoff_now"), m.get("cutoff")), "idle monitors");
+        note(1, 36, 127);
+        for (int b = 0; b < 4; b++) m.block();
+        CHECK(m.get("gate_on") == 1 && m.get("accent_on") == 1 && m.get("slide_on") == 0, "accented note");
+        CHECK(m.get("amp_env") > 0.5f, "amp_env %g", (double)m.get("amp_env"));
+        CHECK(m.get("cutoff_now") > 2.0f * m.get("cutoff"), "cutoff_now %g vs knob %g (filter env + accent)",
+              (double)m.get("cutoff_now"), (double)m.get("cutoff"));
+        note(1, 48, 90);   // over the held key: a slide, not accented (the accent stays: legato)
+        m.block();
+        CHECK(m.get("slide_on") == 1, "slide_on");
+        for (int b = 0; b < 600; b++) m.block();   // ~0.2 s to within 0.001 st at slide_time 21 ms
+        CHECK(m.get("slide_on") == 0, "slide ended");
+        float c1 = m.get("cutoff_now");
+        for (int b = 0; b < 200; b++) m.block();
+        CHECK(m.get("cutoff_now") < c1, "cutoff_now follows the decaying env (%g -> %g)", (double)c1, (double)m.get("cutoff_now"));
+        note(0, 36, 0); note(0, 48, 0);
+        m.block();
+        CHECK(m.get("gate_on") == 0, "gate after release");
+        const uint32_t mi = (uint32_t)idx("gate_on");
+        P->set_param(m.h.slot(0).mem, mi, 1.0f);   // outputs ignore set_param
+        CHECK(m.get("gate_on") == 0, "set_param on an output param");
+        char buf[32];
+        P->param_str(m.h.slot(0).mem, (uint32_t)idx("accent_on"), 1.0f, buf, sizeof buf);
+        CHECK(!strcmp(buf, "On"), "param_str accent_on '%s'", buf);
+        P->param_str(m.h.slot(0).mem, (uint32_t)idx("level"), -60.0f, buf, sizeof buf);
+        CHECK(!strcmp(buf, "Off"), "param_str level -60 '%s'", buf);
     }
     printf("cc_test: %s (%d failures)\n", fails ? "FAIL" : "ok", fails);
     return fails ? 1 : 0;

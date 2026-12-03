@@ -43,7 +43,7 @@ CUSTOM = [
     ("fold_noise", 7, [("curve", 2), ("drive", 60), ("drive_pos", 1), ("noise_lvl", 40), ("fmodel", 1),
                        ("mod_wave", 1), ("mod_dest", 2), ("lfo_rate", 1.5), ("lfo_lvl", 50), ("pan", -40)], "A2"),
     ("fm_wave", 5, [("mod_wave", 2), ("mod_sync", 0), ("lfo_rate", 0.8), ("fm_ratio", 9), ("vca_env", 0.015),
-                    ("env_cv", 30), ("vca_atk", 0.004), ("vcf_atk", 0.01)], "A5"),
+                    ("env_cv", 4.32), ("vca_atk", 0.004), ("vcf_atk", 0.01)], "A5"),
 ]
 
 

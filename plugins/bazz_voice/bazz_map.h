@@ -50,7 +50,9 @@ enum {
     BZK_LIN,     /* value = a + b knob */
     BZK_ENUM,    /* value = the option index */
     BZK_ROUND,   /* value = round(knob (a - 1)): an option list of a entries picked by a knob (FM RATIO) */
-    BZK_LFO      /* LFO RATE: lfo_rate = 0.05 2^(9.6 knob) Hz and lfo_div = round(9 knob) */
+    BZK_LFO,     /* LFO RATE: lfo_rate = 0.05 2^(9.6 knob) Hz and lfo_div = round(9 knob) */
+    BZK_SQ,      /* value = a knob^2 (PITCH AMT: 48 knob^2 semitones) */
+    BZK_DB       /* value = 20 log10(a knob^2) dB, at most down to b (LEVEL: gain 1.25 knob^2; b = -60 = off) */
 };
 
 typedef struct {
@@ -73,7 +75,7 @@ static const bz_knob_t BZ_KNOBS[SPX_COUNT] = {
     /* SPX_NOISE     */ {BZ_NOISE_LVL, BZK_PCT, 0, 0, 0.0f},
     /* SPX_LFO_RATE  */ {BZ_LFO_RATE, BZK_LFO, 0.05f, 776.046882f /* 2^9.6 */, 0.4f},
     /* SPX_LFO_LVL   */ {BZ_LFO_LVL, BZK_PCT, 0, 0, 0.0f},
-    /* SPX_PITCH_AMT */ {BZ_ENV_CV, BZK_PCT, 0, 0, 0.0f},
+    /* SPX_PITCH_AMT */ {BZ_ENV_CV, BZK_SQ, 48.f, 0, 0.0f},
     /* SPX_WAVE      */ {BZ_WAVE, BZK_ENUM, 0, 0, 1},
     /* SPX_FMODE     */ {BZ_FMODE, BZK_ENUM, 0, 0, 1},
     /* SPX_OSC_MODE  */ {BZ_OSC_MODE, BZK_ENUM, 0, 0, 0},
@@ -89,7 +91,7 @@ static const bz_knob_t BZ_KNOBS[SPX_COUNT] = {
     /* SPX_VCF_DEC   */ {BZ_VCF_DEC, BZK_EXP, 0.01f, 300.f, 0.4f},
     /* SPX_VCA_ATK   */ {BZ_VCA_ATK, BZK_EXP, 0.0005f, 2000.f, 0.0f},
     /* SPX_PITCH_DEC */ {BZ_PITCH_DEC, BZK_EXP, 0.005f, 200.f, 0.3f},
-    /* SPX_LEVEL     */ {BZ_LEVEL, BZK_PCT, 0, 0, 0.8f},
+    /* SPX_LEVEL     */ {BZ_LEVEL, BZK_DB, 1.25f, -60.f, 0.8f},
     /* SPX_PAN       */ {BZ_PAN, BZK_LIN, -100.f, 200.f, 0.5f},
     /* SPX_FMODEL    */ {BZ_FMODEL, BZK_ENUM, 0, 0, 0},
     /* SPX_KEYTRACK  */ {BZ_KEYTRACK, BZK_PCT, 0, 0, 0.5f},
@@ -109,6 +111,12 @@ static inline float bz_knob_value(const bz_knob_t *k, float knob)
     case BZK_EXP: case BZK_LFO: return k->a * powf(k->b, knob);
     case BZK_LIN: return k->a + k->b * knob;
     case BZK_ROUND: return floorf(knob * (k->a - 1.f) + 0.5f);
+    case BZK_SQ: return k->a * knob * knob;
+    case BZK_DB: {
+        const float g = k->a * knob * knob;
+        const float db = g > 0.f ? 20.f * log10f(g) : k->b;
+        return db < k->b ? k->b : db;
+    }
     default: return knob;
     }
 }
@@ -122,6 +130,8 @@ static inline float bz_value_knob(const bz_knob_t *k, float v)
     case BZK_EXP: case BZK_LFO: return logf(v / k->a) / logf(k->b);
     case BZK_LIN: return (v - k->a) / k->b;
     case BZK_ROUND: return v / (k->a - 1.f);
+    case BZK_SQ: return sqrtf(v / k->a);
+    case BZK_DB: return v <= k->b ? 0.f : sqrtf(powf(10.f, v / 20.f) / k->a);
     default: return v;
     }
 }

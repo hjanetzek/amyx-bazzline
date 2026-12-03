@@ -20,10 +20,14 @@
  * Parameters, in display order (LV2 symbols; stable forever, append only): see params[] below. They are
  * BAZZLINE's 37 sound knobs in natural units (bazz_map.h has the curves; a LOG parameter's knob position is
  * BAZZLINE's knob), with LFO RATE split into lfo_rate (Hz, mod_sync = Free) and lfo_div (mod_sync =
- * Tempo), plus route.
+ * Tempo), plus route. Units: env_cv in semitones (BAZZLINE: 48 knob^2), level in dB (BAZZLINE's gain
+ * 1.25 knob^2; -60 dB = off). Then output params (monitors, group "Monitor"): accent_on (the sounding note
+ * is accented), slide_on (the pitch is gliding), gate_on (a key is held), amp_env (0..1), then cutoff_now (the
+ * filter's cutoff in Hz this control step, with envelope/accent/keytrack/modulator; the knob while asleep).
  *
  * Default MIDI CCs (midi(): any channel the host passes on; values over the parameter's range, LOG params
- * on their log curve, stepped params in equal zones of the 0..127 travel, pan centred at 64; through set_param, so get_param
+ * on their log curve, stepped params in equal zones of the 0..127 travel, pan centred at 64, env_cv and
+ * level on BAZZLINE's knob taper (CC 7 = 0: level off); through set_param, so get_param
  * and board UIs follow; an LV2 host's control port does not). A board-side map (D M) on the same CC takes precedence: the host doesn't forward mapped
  * CCs. CC 0/32 are normally Bank Select MSB/LSB (some keyboards send them with program changes).
  * CC 120/123 (all sound/notes off) are handled by the host (all_notes_off). Unlisted CCs are ignored.
@@ -45,7 +49,8 @@
 #define STEP AMYX_DSP_PARAM_STEPPED
 #define LOGP AMYX_DSP_PARAM_LOG
 
-static const amyx_dsp_param_t params[BZ_NP] = {
+enum { M_ACCENT = BZ_NP, M_SLIDE, M_GATE, M_ENV, M_CUTOFF, NPARAMS };
+static const amyx_dsp_param_t params[NPARAMS] = {
     {"osc_mode", "", 0, 2, 0, STEP, "Osc"},
     {"wave", "", 0, 2, 1, STEP, "Osc"},
     {"wave_pos", "%", 0, 100, 0, 0, "Osc"},
@@ -71,12 +76,12 @@ static const amyx_dsp_param_t params[BZ_NP] = {
     {"tone", "Hz", 500.0f, 20000.0f, 7952.7073f, LOGP, "Drive"},
     {"vca_atk", "s", 0.0005f, 1.0f, 0.0005f, LOGP, "Amp"},
     {"vca_env", "s", 0.015f, 4.95f, 0.20390249f, LOGP, "Amp"},
-    {"level", "%", 0, 100, 80, 0, "Amp"},
+    {"level", "dB", -60.0f, 1.9382f, -1.9382f, 0, "Amp"},   /* -60 = off */
     {"pan", "%", -100, 100, 0, 0, "Amp"},
     {"acc_amt", "%", 0, 100, 50, 0, "Accent"},
     {"acc_sweep", "%", 0, 100, 35, 0, "Accent"},
     {"slide_time", "s", 0.005f, 0.6f, 0.021024437f, LOGP, "Accent"},
-    {"env_cv", "%", 0, 100, 0, 0, "Pitch"},
+    {"env_cv", "st", 0, 48, 0, 0, "Pitch"},
     {"pitch_dec", "s", 0.005f, 1.0f, 0.024506371f, LOGP, "Pitch"},
     {"mod_wave", "", 0, 4, 0, STEP, "Mod"},
     {"mod_dest", "", 0, 3, 1, STEP, "Mod"},
@@ -85,6 +90,12 @@ static const amyx_dsp_param_t params[BZ_NP] = {
     {"lfo_rate", "Hz", 0.05f, 38.802344f, 0.71602006f, LOGP, "Mod Rate"},
     {"lfo_div", "", 0, 9, 4, STEP, "Mod Rate"},
     {"route", "", 0, 1, 0, STEP, "Out"},
+    /* monitors (output params, API v5: get_param; LV2 mon_<name>) */
+    {"accent_on", "", 0, 1, 0, STEP | AMYX_DSP_PARAM_OUTPUT, "Monitor"},
+    {"slide_on", "", 0, 1, 0, STEP | AMYX_DSP_PARAM_OUTPUT, "Monitor"},
+    {"gate_on", "", 0, 1, 0, STEP | AMYX_DSP_PARAM_OUTPUT, "Monitor"},
+    {"amp_env", "", 0, 1, 0, AMYX_DSP_PARAM_OUTPUT, "Monitor"},
+    {"cutoff_now", "Hz", 30.0f, 16000.0f, 279.53606f, LOGP | AMYX_DSP_PARAM_OUTPUT, "Mon Filter"},   /* (<= 4 per group) */
 };
 
 /* option labels (<= 10 characters; values stable forever) */
@@ -101,6 +112,7 @@ static const char *const L_MDEST[] = {"Pitch", "Cutoff", "Drive", "Wave/FM"};
 static const char *const L_SYNC[] = {"Free", "Tempo"};
 static const char *const L_DIV[] = {"4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const L_ROUTE[] = {"DAC", "USB IN"};
+static const char *const L_ONOFF[] = {"Off", "On"};
 
 typedef struct {
     bz_voice *v;        /* in fast_mem */
@@ -138,7 +150,23 @@ static void set_param(void *mem, uint32_t i, float v)
     apply(s, i, v);
 }
 
-static float get_param(void *mem, uint32_t i) { return i < BZ_NP ? ((st_t *)mem)->p[i] : 0.f; }
+static float get_param(void *mem, uint32_t i)
+{
+    const st_t *s = (const st_t *)mem;
+    const bz_voice *v = s->v;
+    switch (i) {
+    case M_ACCENT: return v->active && v->accent > 0.5f ? 1.f : 0.f;   /* this note is accented */
+    case M_SLIDE: return v->active && v->glide > 0.f ? 1.f : 0.f;      /* the pitch is gliding */
+    case M_GATE: return v->gate ? 1.f : 0.f;                           /* a key is held */
+    case M_CUTOFF: {   /* the filter's cutoff now (envelopes, accent, keytrack, modulator); asleep: the knob */
+        if (v->active) return v->fcNow;
+        const float c = s->p[BZ_CUTOFF];
+        return c > 16000.f ? 16000.f : c;
+    }
+    case M_ENV: return v->active ? (v->aenv > 1.f ? 1.f : v->aenv) : 0.f;   /* the amp envelope */
+    default: return i < BZ_NP ? s->p[i] : 0.f;
+    }
+}
 
 static int init(void *mem, void *fast_mem, float sr, uint32_t max_block)
 {
@@ -228,6 +256,9 @@ static float cc_value(uint32_t i, uint8_t v)
 {
     const amyx_dsp_param_t *q = &params[i];
     const float x = (float)v / 127.f;
+    /* env_cv and level: BAZZLINE's knob taper (48 knob^2 st; 20 log10(1.25 knob^2) dB, CC 0 = off) */
+    if (i == BZ_ENV_CV) return bz_knob_value(&BZ_KNOBS[SPX_PITCH_AMT], x);
+    if (i == BZ_LEVEL) return bz_knob_value(&BZ_KNOBS[SPX_LEVEL], x);
     if (q->flags & STEP) {   /* equal zones: each option gets the same travel */
         const float n = q->max - q->min + 1.f, k = floorf((float)v * n / 128.f);
         return q->min + (k > n - 1.f ? n - 1.f : k);
@@ -281,27 +312,27 @@ static void param_str(void *mem, uint32_t i, float v, char *buf, uint32_t len)
 {
     (void)mem;
     if (!buf || !len) return;
-    if (i >= BZ_NP) { buf[0] = 0; return; }
+    if (i >= NPARAMS) { buf[0] = 0; return; }
     const amyx_dsp_param_t *q = &params[i];
     v = clampf(v, q->min, q->max);
     if (q->flags & STEP) {
-        static const char *const *const labels[BZ_NP] = {
+        static const char *const *const labels[NPARAMS] = {
             [BZ_OSC_MODE] = L_OSC, [BZ_WAVE] = L_WAVE, [BZ_FM_RATIO] = L_RATIO, [BZ_SW_MODE] = L_SWMODE,
             [BZ_FMODEL] = L_FMODEL, [BZ_FMODE] = L_FMODE, [BZ_DRIVE_POS] = L_DPOS, [BZ_CURVE] = L_CURVE,
             [BZ_MOD_WAVE] = L_MWAVE, [BZ_MOD_DEST] = L_MDEST, [BZ_MOD_SYNC] = L_SYNC, [BZ_LFO_DIV] = L_DIV,
-            [BZ_ROUTE] = L_ROUTE};
+            [BZ_ROUTE] = L_ROUTE, [M_ACCENT] = L_ONOFF, [M_SLIDE] = L_ONOFF, [M_GATE] = L_ONOFF};
         snprintf(buf, len, "%s", labels[i][(int)floorf(v + 0.5f)]);
         return;
     }
     switch (i) {
-    case BZ_ENV_CV: snprintf(buf, len, "%.1f st", (double)(48.f * v * v * 1e-4f)); return;
+    case M_ENV: snprintf(buf, len, "%.0f %%", (double)(v * 100.f)); return;
     case BZ_PAN:
         if (fabsf(v) < 0.5f) snprintf(buf, len, "C");
         else snprintf(buf, len, "%c%.0f", v < 0 ? 'L' : 'R', (double)fabsf(v));
         return;
     case BZ_LEVEL:
-        if (v <= 0.f) snprintf(buf, len, "-inf dB");
-        else snprintf(buf, len, "%.1f dB", (double)(20.f * log10f(1.25f * v * v * 1e-4f)));
+        if (v <= -60.f) snprintf(buf, len, "Off");
+        else snprintf(buf, len, "%.1f dB", (double)v);
         return;
     case BZ_VCA_ENV:
         if (logf(v / 0.015f) / logf(330.f) <= 0.02f) { snprintf(buf, len, "Gate"); return; }
@@ -316,6 +347,8 @@ static void param_str(void *mem, uint32_t i, float v, char *buf, uint32_t len)
         if (v >= 1.f) snprintf(buf, len, "%.2f s", (double)v);
         else if (v >= 0.01f) snprintf(buf, len, "%.0f ms", (double)(v * 1e3f));
         else snprintf(buf, len, "%.1f ms", (double)(v * 1e3f));
+    } else if (!strcmp(q->unit, "st")) {
+        snprintf(buf, len, "%.1f st", (double)v);
     } else if (!strcmp(q->unit, "oct")) {
         snprintf(buf, len, "%.2f oct", (double)v);
     } else {
@@ -329,10 +362,10 @@ const amyx_dsp_plugin_t amyx_dsp_plugin_bazz_voice = {
     .description = "LXRXXL BAZZLINE bass voice (DB-01 style: VCO/FM/wave osc, sub, noise, BBD/unison swarm, "
                    "Polivoks/diode filter, accent sweep, slide); LXR02 Open licence (non-commercial)",
     .license = "LicenseRef-LXR02-Open",
-    .version = (0u << 16) | (2u << 8) | 0u,   /* 0.2: default MIDI CCs */
+    .version = (0u << 16) | (3u << 8) | 0u,   /* 0.3: env_cv in st, level in dB, monitors */
     .category = AMYX_DSP_CAT_OSC,
     .flags = AMYX_DSP_FLAG_NO_CV_IN,
-    .num_params = BZ_NP,
+    .num_params = NPARAMS,
     .params = params,
     .mem_req = mem_req,
     .init = init,
